@@ -2,7 +2,14 @@ import { bowls } from './bowls.ts'
 import { clamp, ease } from './kit/maths.ts'
 import { hiss, loopNoise, play, setUpSound, tone } from './kit/sound.ts'
 
-setUpSound({ tail: 5.5, brightness: 0.28, session: 'playback' })
+// It goes on when the page is out of sight, so a phone can be put down.
+setUpSound({ tail: 7.5, brightness: 0.17, session: 'playback', background: true })
+
+/** Seconds for each part of the sound to open up. A padded mallet wakes a bowl, it doesn't hit it. */
+const BLOOM = [0.055, 0.03, 0.016, 0.01, 0.008]
+
+/** Which parts of a bowl a stick going round its rim can feed. */
+const DRIVE = [1, 0.34, 0.03, 0, 0]
 
 interface Bank {
   gains: GainNode[]
@@ -18,6 +25,8 @@ export function createRinging() {
   const banks: Array<Bank | null> = bowls.map(() => null)
   let friction: { level: GainNode; tone: BiquadFilterNode } | null = null
   let rubbing = -1
+  /** A bowl that sings by itself for a while, as if somebody were circling it. */
+  let swelling: { index: number; force: number; age: number; length: number } | null = null
 
   /** The oscillators for a bowl. They start when it is first struck and stop once it is silent. */
   function bank(index: number) {
@@ -25,10 +34,15 @@ export function createRinging() {
       play((desk) => {
         const { ctx, fx, room } = desk
         const out = ctx.createGain()
+        out.gain.value = 0.72
+        const veil = ctx.createBiquadFilter()
+        veil.type = 'lowpass'
+        veil.frequency.value = 1500
+        veil.Q.value = 0.2
         const send = ctx.createGain()
-        send.gain.value = 0.55
-        out.connect(fx)
-        out.connect(send).connect(room)
+        send.gain.value = 0.7
+        out.connect(veil).connect(fx)
+        veil.connect(send).connect(room)
         const oscillators: OscillatorNode[] = []
         const gains = bowls[index].partials.map(({ ratio, split }) => {
           const level = ctx.createGain()
@@ -38,7 +52,7 @@ export function createRinging() {
             const osc = ctx.createOscillator()
             osc.frequency.value = bowls[index].freq * ratio + (side * split) / 2
             const pan = ctx.createStereoPanner()
-            pan.pan.value = side * 0.35
+            pan.pan.value = side * 0.45
             const half = ctx.createGain()
             half.gain.value = 0.5
             osc.connect(half).connect(pan).connect(level)
@@ -52,6 +66,7 @@ export function createRinging() {
           stop: () => {
             oscillators.forEach((osc) => osc.stop())
             out.disconnect()
+            veil.disconnect()
             send.disconnect()
           },
         }
@@ -64,7 +79,7 @@ export function createRinging() {
   function strike(index: number, force: number, edge: number) {
     const { partials, freq } = bowls[index]
     partials.forEach((_, i) => {
-      const share = i === 0 ? 1 : (0.25 + edge * 0.75) ** (1 + i * 0.3)
+      const share = i === 0 ? 1 : (0.3 + edge * 0.7) ** (1 + i * 0.4) * force ** (i * 0.35)
       loud[index][i] = Math.min(1.25, loud[index][i] * 0.75 + force * share)
     })
     const sounding = bank(index)
@@ -73,12 +88,27 @@ export function createRinging() {
       sounding?.gains.forEach(({ gain }, i) => {
         const { level, ring } = partials[i]
         gain.cancelScheduledValues(now)
-        gain.setTargetAtTime(loud[index][i] * level, now, 0.004 + i * 0.0005)
-        gain.setTargetAtTime(0, now + 0.03, ring)
+        gain.setTargetAtTime(loud[index][i] * level, now, BLOOM[i])
+        gain.setTargetAtTime(0, now + BLOOM[i] * 5, ring)
       })
-      // The soft knock of the mallet itself.
-      tone(desk, { freq: freq * 0.5, to: freq * 0.36, gain: 0.1 * force, attack: 0.002, decay: 0.07 })
-      hiss(desk, { colour: 'pink', filter: 'lowpass', freq: 500 + edge * 1700, gain: 0.3 * force, attack: 0.002, decay: 0.035, room: 0.3 })
+      // The felt itself: more of a breath than a knock.
+      tone(desk, { freq: freq * 0.5, to: freq * 0.42, gain: 0.07 * force, attack: 0.02, decay: 0.24, room: 0.4 })
+      hiss(desk, { colour: 'pink', filter: 'lowpass', freq: 240 + edge * 320, gain: 0.16 * force, attack: 0.012, decay: 0.09, room: 0.4 })
+    })
+  }
+
+  /** The bowl grows louder over `length` seconds, and then rings on by itself. */
+  function swell(index: number, force: number, length: number) {
+    const { partials } = bowls[index]
+    const sounding = bank(index)
+    swelling = { index, force, age: 0, length }
+    play((desk) => {
+      const now = desk.ctx.currentTime
+      sounding?.gains.forEach(({ gain }, i) => {
+        gain.cancelScheduledValues(now)
+        gain.setTargetAtTime(force * DRIVE[i] * partials[i].level, now, length / 2.2)
+        gain.setTargetAtTime(0, now + length, partials[i].ring * 0.5)
+      })
     })
   }
 
@@ -87,28 +117,27 @@ export function createRinging() {
     if (rubbing !== index) release()
     rubbing = index
     const { partials } = bowls[index]
-    const drive = [0.95, 0.42, 0.06, 0, 0]
     const sounding = bank(index)
     partials.forEach((_, i) => {
-      const target = Math.max(drive[i] * speed, loud[index][i] * Math.exp(-dt / partials[i].ring))
+      const target = Math.max(DRIVE[i] * speed, loud[index][i] * Math.exp(-dt / partials[i].ring))
       loud[index][i] = ease(loud[index][i], target, 1.1, dt)
     })
     play((desk) => {
       const now = desk.ctx.currentTime
       // The still points of the rim turn with the stick, so the sound swells twice each time round.
-      const swell = 1 + 0.16 * Math.cos(2 * angle) * speed
-      sounding?.gains.forEach(({ gain }, i) => gain.setTargetAtTime(loud[index][i] * partials[i].level * swell, now, 0.06))
+      const sway = 1 + 0.12 * Math.cos(2 * angle) * speed
+      sounding?.gains.forEach(({ gain }, i) => gain.setTargetAtTime(loud[index][i] * partials[i].level * sway, now, 0.12))
       if (!friction) {
         const colour = desk.ctx.createBiquadFilter()
         colour.type = 'bandpass'
-        colour.Q.value = 1.1
+        colour.Q.value = 0.8
         const level = desk.ctx.createGain()
         level.gain.value = 0
         loopNoise(desk, 'pink').connect(colour).connect(level).connect(desk.fx)
         friction = { level, tone: colour }
       }
-      friction.tone.frequency.setTargetAtTime(900 + speed * 900, now, 0.1)
-      friction.level.gain.setTargetAtTime(0.045 * speed, now, 0.08)
+      friction.tone.frequency.setTargetAtTime(420 + speed * 380, now, 0.2)
+      friction.level.gain.setTargetAtTime(0.022 * speed, now, 0.15)
     })
   }
 
@@ -123,6 +152,12 @@ export function createRinging() {
   }
 
   function step(dt: number) {
+    if (swelling) {
+      const { index, force, length } = swelling
+      swelling.age += dt
+      loud[index].forEach((value, i) => (loud[index][i] = Math.max(value, value + (force * DRIVE[i] - value) * (1 - Math.exp((-dt * 2.2) / length)))))
+      if (swelling.age >= length) swelling = null
+    }
     loud.forEach((parts, index) => {
       if (index === rubbing) return
       let total = 0
@@ -137,7 +172,7 @@ export function createRinging() {
     })
   }
 
-  return { strike, rub, release, step, loudOf: (index: number) => loud[index], levelOf: (index: number) => clamp(loud[index][0] + loud[index][1] * 0.6) }
+  return { strike, swell, rub, release, step, loudOf: (index: number) => loud[index], levelOf: (index: number) => clamp(loud[index][0] + loud[index][1] * 0.6) }
 }
 
 export type Ringing = ReturnType<typeof createRinging>

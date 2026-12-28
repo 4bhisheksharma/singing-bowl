@@ -1,34 +1,42 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { paintBowl, paintStick, PLATE } from './art.ts'
+import { places, sigh, surround, type Around } from './air.ts'
+import { PLATE } from './art.ts'
 import { bowls } from './bowls.ts'
+import { Breathing, IN, OUT, type Phase } from './Breathing.tsx'
 import { Bar } from './kit/Bar.tsx'
-import { eachFrame, fitCanvas } from './kit/frame.ts'
 import { Icon } from './kit/Icon.tsx'
-import { between, clamp, ease } from './kit/maths.ts'
-import { createRinging, type Ringing } from './ringing.ts'
-import { createSand } from './sand.ts'
+import { between, clamp } from './kit/maths.ts'
+import { recall, remember } from './kit/memory.ts'
+import { Sheet } from './kit/Sheet.tsx'
+import { Room } from './Room.tsx'
+import { createStage, FILL, type Stage } from './stage.ts'
 
-/** How far the bowl sits inside its square, leaving room for the cushion. */
-const FILL = 0.42
-/** The shadow and the stick are drawn on larger canvases, so they can reach past the square. */
-const SPILL = 1.6
+/** Which bowl swells on the way in, and which one answers on the way out. */
+const breaths = [[2, 0], [4, 2], [3, 0], [5, 2], [2, 1], [3, 0]] as const
 
-interface Stage {
-  ringing: Ringing
-  strike: (bowl: number, force: number, edge: number, angle: number) => void
-  scatter: () => void
-}
+const lengths = [2, 5, 10, 20]
 
 export default function App() {
   const still = useRef<HTMLCanvasElement>(null)
   const grains = useRef<HTMLCanvasElement>(null)
   const moving = useRef<HTMLCanvasElement>(null)
-  const hit = useRef<HTMLDivElement>(null)
+  const hands = useRef<HTMLDivElement>(null)
+  const square = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const begin = useRef<HTMLButtonElement>(null)
+  const stop = useRef<HTMLButtonElement>(null)
   const stage = useRef<Stage>(null)
   const chosen = useRef(2)
   const [bowl, setBowl] = useState(2)
   const [alone, setAlone] = useState(false)
   const [touched, setTouched] = useState(false)
+  const [around, setAround] = useState<Around>(() => {
+    const saved = recall<Around>('singing-bowl-around', 'stream')
+    return places.some(({ id }) => id === saved) ? saved : 'stream'
+  })
+  const [minutes, setMinutes] = useState(0)
+  const [phase, setPhase] = useState<Phase>('ready')
+  const [sheet, setSheet] = useState<'around' | 'breathe' | 'about' | null>(null)
 
   const choose = useCallback((index: number) => {
     chosen.current = index
@@ -36,157 +44,17 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    const top = hit.current!
-    const ctx = moving.current!.getContext('2d')!
-    const ringing = createRinging()
-    const roomy = Math.min(innerWidth, innerHeight) > 600
-    const sand = createSand(grains.current!, roomy ? 22000 : 13000)
-    let size = 0
-    let ratio = 1
-    let time = 0
-    const radius = () => (size / SPILL) * FILL
-
-    // Open on a pattern that has already settled, so there is something to see before the first strike.
-    sand.turn.fill(0)
-    for (let i = 0; i < 260; i++) sand.step(chosen.current, [0.42, 0.2, 0, 0.13, 0], 0.03)
-
-    const unfits = [
-      fitCanvas(still.current!, (width, _height, r) => {
-        const paint = still.current!.getContext('2d')!
-        paint.setTransform(r, 0, 0, r, 0, 0)
-        paint.clearRect(0, 0, width, width)
-        paintBowl(paint, width / 2, width / 2, (width / SPILL) * FILL)
-      }),
-      fitCanvas(grains.current!, (_width, _height, r) => sand.resize(r)),
-      fitCanvas(moving.current!, (width, _height, r) => {
-        size = width
-        ratio = r
-      }),
-    ]
-
-    /** Where the stick is, in bowl widths from the middle, and what it is doing. */
-    const stick = { x: 0, y: 0, shown: 0, lift: 1, down: false, inside: false, angle: 0, spin: 0, swept: 0, last: 0 }
-    let lean = 0
-
-    const at = (event: PointerEvent) => {
-      const box = top.getBoundingClientRect()
-      const x = (event.clientX - box.left - box.width / 2) / (box.width * FILL)
-      const y = (event.clientY - box.top - box.height / 2) / (box.width * FILL)
-      return { x, y, r: Math.hypot(x, y), angle: Math.atan2(y, x) }
-    }
-
-    function strike(index: number, force: number, edge: number, angle: number) {
-      ringing.strike(index, force, edge)
-      // The plate moves most where it was hit, so the pattern lines up with the blow.
-      sand.turn.fill(angle)
-    }
-    stage.current = { ringing, strike, scatter: sand.scatter }
-
-    const down = (event: PointerEvent) => {
-      const spot = at(event)
-      if (spot.r > 1.2) return
-      if (event.pointerType !== 'mouse' || event.button === 0) {
-        top.setPointerCapture(event.pointerId)
-        Object.assign(stick, { x: spot.x, y: spot.y, down: true, inside: true, angle: spot.angle, spin: 0, swept: 0, last: event.timeStamp })
-        stick.shown = Math.max(stick.shown, 0.6)
-        strike(chosen.current, 0.72, clamp((spot.r - 0.15) / 0.75), spot.angle)
-        setTouched(true)
-      }
-    }
-    const move = (event: PointerEvent) => {
-      const spot = at(event)
-      stick.inside = spot.r < 1.25 || stick.down
-      stick.x = spot.x
-      stick.y = spot.y
-      if (!stick.down) return
-      const turned = Math.atan2(Math.sin(spot.angle - stick.angle), Math.cos(spot.angle - stick.angle))
-      const passed = Math.max(4, event.timeStamp - stick.last) / 1000
-      stick.last = event.timeStamp
-      stick.angle = spot.angle
-      if (spot.r > 0.5) {
-        stick.swept += Math.abs(turned)
-        stick.spin = Math.max(stick.spin, Math.min(1, Math.abs(turned) / passed / 4.2))
-      }
-    }
-    const up = () => {
-      stick.down = false
-      ringing.release()
-    }
-    const leave = (event: PointerEvent) => {
-      if (event.pointerType === 'mouse' && !stick.down) stick.inside = false
-    }
-    top.addEventListener('pointerdown', down)
-    top.addEventListener('pointermove', move)
-    top.addEventListener('pointerup', up)
-    top.addEventListener('pointercancel', up)
-    top.addEventListener('pointerleave', leave)
-
-    function drawRim(level: number, index: number) {
-      const R = radius()
-      const { lobes } = bowls[index].partials[0]
-      const swing = R * 0.034 * Math.min(1, level)
-      ctx.save()
-      ctx.translate(size / 2, size / 2)
-      ctx.lineWidth = Math.max(1, R * 0.007)
-      // The rim bends in and out faster than an eye can follow, so what shows is a blur between the two.
-      for (const phase of [-1, -0.5, 0.5, 1]) {
-        ctx.strokeStyle = `rgb(255 233 176 / ${(0.24 + 0.5 * Math.abs(phase)) * Math.min(1, level * 1.6)})`
-        ctx.beginPath()
-        for (let i = 0; i <= 180; i++) {
-          const a = (i / 180) * Math.PI * 2
-          const r = R * 1.006 + swing * phase * Math.cos(lobes * (a - sand.turn[0]))
-          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
-        }
-        ctx.stroke()
-      }
-      ctx.restore()
-    }
-
-    const halt = eachFrame((dt) => {
-      time += dt
-      const index = chosen.current
-      if (stick.down && stick.swept > 0.22) {
-        ringing.rub(index, stick.spin, stick.angle, dt)
-        // While the stick circles, the pattern turns with it and drags the sand along.
-        const chase = Math.atan2(Math.sin(stick.angle - sand.turn[0]), Math.cos(stick.angle - sand.turn[0]))
-        sand.turn.fill(sand.turn[0] + chase * (1 - Math.exp(-dt * 2.2)))
-        stick.spin *= Math.exp(-dt * 3.2)
-      }
-      ringing.step(dt)
-      const loud = ringing.loudOf(index)
-      sand.step(index, loud, dt)
-      sand.draw()
-
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-      ctx.clearRect(0, 0, size, size)
-      const level = ringing.levelOf(index)
-      if (level > 0.01) drawRim(level, index)
-
-      stick.shown = ease(stick.shown, stick.inside && (stick.down || matchMedia('(hover: hover)').matches) ? 1 : 0, 12, dt)
-      stick.lift = ease(stick.lift, stick.down ? 0 : 1, 18, dt)
-      if (stick.shown > 0.02) {
-        const R = radius()
-        const away = Math.PI * 0.3 + (stick.x > 0.35 ? 0.25 : 0) - (stick.y > 0.4 ? 0.5 : 0)
-        lean = ease(lean, away, 6, dt)
-        ctx.globalAlpha = stick.shown
-        const shiver = stick.down && stick.spin > 0.1 ? Math.sin(time * 90) * 0.5 : 0
-        paintStick(ctx, size / 2 + stick.x * R + shiver, size / 2 + stick.y * R - stick.lift * R * 0.05, lean, R, stick.lift)
-        ctx.globalAlpha = 1
-      }
-    })
-
-    return () => {
-      halt()
-      unfits.forEach((unfit) => unfit())
-      sand.dispose()
-      ringing.release()
-      top.removeEventListener('pointerdown', down)
-      top.removeEventListener('pointermove', move)
-      top.removeEventListener('pointerup', up)
-      top.removeEventListener('pointercancel', up)
-      top.removeEventListener('pointerleave', leave)
-    }
+    const made = createStage({ still: still.current!, grains: grains.current!, moving: moving.current!, hands: hands.current! }, chosen, () => setTouched(true))
+    stage.current = made
+    return made.dispose
   }, [])
+
+  useEffect(() => surround(around), [around])
+
+  // By now the sheet has closed, and given the focus back to a button that can't be used while breathing.
+  useEffect(() => {
+    if (minutes) stop.current?.focus()
+  }, [minutes])
 
   const ring = useCallback(
     (index: number, force = 0.72) => {
@@ -198,7 +66,7 @@ export default function App() {
 
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
-      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || (event.target as HTMLElement).closest('dialog')) return
       const index = Number(event.key) - 1
       if (bowls[index]) ring(index)
       else if (event.key === ' ' && !(event.target as HTMLElement).closest('button, a')) {
@@ -217,49 +85,155 @@ export default function App() {
     const next = () => {
       const here = chosen.current
       const step = Math.round(between(Math.random, -2.4, 2.4))
-      ring(clamp(here + (step || 1), 0, bowls.length - 1), between(Math.random, 0.34, 0.66))
-      timer = window.setTimeout(next, between(Math.random, 3400, 8200))
+      ring(clamp(here + (step || 1), 0, bowls.length - 1), between(Math.random, 0.34, 0.62))
+      timer = window.setTimeout(next, between(Math.random, 4200, 9000))
     }
     next()
     return () => clearTimeout(timer)
   }, [alone, ring])
 
+  const turn = useCallback(
+    (next: Phase, count: number) => {
+      setPhase(next)
+      const [up, down] = breaths[Math.floor(count / 2) % breaths.length]
+      if (next === 'in') {
+        choose(up)
+        stage.current?.swell(up, 0.85, IN)
+        sigh(true, IN)
+      } else if (next === 'out') {
+        stage.current?.strike(down, 0.3, 0.1)
+        sigh(false, OUT)
+      } else if (next === 'end') {
+        choose(2)
+        stage.current?.strike(2, 0.5 - count * 0.1, 0.2)
+      }
+    },
+    [choose],
+  )
+
+  function sitDown(length: number) {
+    setSheet(null)
+    setAlone(false)
+    setTouched(true)
+    setPhase('ready')
+    setMinutes(length)
+    stage.current?.drift(0.05)
+  }
+
+  function getUp() {
+    setMinutes(0)
+    stage.current?.drift(0)
+    // The button that was pressed is gone, so the keyboard goes back to where this began.
+    requestAnimationFrame(() => begin.current?.focus())
+  }
+
+  const place = places.find(({ id }) => id === around)!
+
   return (
-    <div className="page">
-      <Bar name="Singing Bowl" />
+    <div className="page" data-breath={minutes ? phase : undefined}>
+      <Room bowlRef={square} wordsRef={panel} />
+
+      <Bar name="Singing Bowl">
+        <button type="button" className="tool" aria-label={`Around you: ${place.name}`} title="What you hear around you" onClick={() => setSheet('around')}>
+          <Icon name="waves" />
+        </button>
+        <button type="button" className="tool" aria-label="About the bowls" title="About the bowls" onClick={() => setSheet('about')}>
+          <Icon name="help" />
+        </button>
+      </Bar>
 
       <main>
-        <div className="bowl">
+        <div ref={square} className="bowl">
           <canvas ref={still} className="spill" aria-hidden="true" />
           <canvas ref={grains} className="grains" style={{ inset: `${50 - FILL * PLATE * 100}%`, width: `${FILL * PLATE * 200}%`, height: `${FILL * PLATE * 200}%` }} aria-hidden="true" />
           <canvas ref={moving} className="spill" aria-hidden="true" />
-          <div ref={hit} className="hands" role="img" aria-label="A brass bowl seen from above, with sand on the plate inside it. Press the number keys 1 to 7 to strike a bowl." />
+          <div ref={hands} className="hands" role="img" aria-label="A brass bowl seen from above, with sand on the plate inside it. Press the number keys 1 to 7 to strike a bowl." />
         </div>
 
-        <div className="panel">
-          <p className="hint" data-done={touched || undefined}>
-            Tap the bowl. Then hold and circle the rim until it sings.
-          </p>
-          <div className="row" role="group" aria-label="Bowls, largest first">
-            {bowls.map(({ note, freq, size }, index) => (
-              <button key={index} type="button" className="pick" aria-pressed={bowl === index} aria-label={`Bowl ${index + 1}, ${note}, ${Math.round(freq)} hertz`} onClick={() => ring(index)}>
-                <span style={{ '--size': size } as React.CSSProperties} />
+        <div className="lower">
+          <div ref={panel} className="panel" inert={minutes > 0}>
+            <p className="hint" data-done={touched || undefined}>
+              Tap the bowl. Then hold and circle the rim until it sings.
+            </p>
+            <div className="row" role="group" aria-label="Bowls, largest first">
+              {bowls.map(({ note, freq, size }, index) => (
+                <button key={index} type="button" className="pick" aria-pressed={bowl === index} aria-label={`Bowl ${index + 1}, ${note}, ${Math.round(freq)} hertz`} onClick={() => ring(index)}>
+                  <span style={{ '--size': size } as React.CSSProperties} />
+                </button>
+              ))}
+            </div>
+            <p className="note">
+              {bowls[bowl].note}, {Math.round(bowls[bowl].freq)} Hz
+            </p>
+            <div className="actions">
+              <button ref={begin} type="button" className="button main" onClick={() => setSheet('breathe')}>
+                Breathe
               </button>
-            ))}
+              <button type="button" className="button" aria-pressed={alone} onClick={() => setAlone(!alone)}>
+                <Icon name={alone ? 'pause' : 'play'} /> {alone ? 'Stop' : 'Let it play'}
+              </button>
+              <button type="button" className="button round" aria-label="Scatter the sand" title="Scatter the sand" onClick={() => stage.current?.scatter()}>
+                <Icon name="sand" />
+              </button>
+            </div>
           </div>
-          <p className="note">
-            {bowls[bowl].note}, {Math.round(bowls[bowl].freq)} Hz
-          </p>
-          <div className="actions">
-            <button type="button" className="button" onClick={() => stage.current?.scatter()}>
-              Scatter the sand
-            </button>
-            <button type="button" className="button" aria-pressed={alone} onClick={() => setAlone(!alone)}>
-              <Icon name={alone ? 'pause' : 'play'} /> {alone ? 'Stop playing' : 'Play by itself'}
-            </button>
-          </div>
+
+          {minutes > 0 && (
+            <Breathing minutes={minutes} onTurn={turn}>
+              <button ref={stop} type="button" className="button" onClick={getUp}>
+                {phase === 'end' ? 'Done' : 'Stop'}
+              </button>
+            </Breathing>
+          )}
         </div>
       </main>
+
+      <Sheet open={sheet === 'breathe'} title="Breathe with the bowl" onClose={() => setSheet(null)}>
+        <p>Breathe in while the bowl grows louder, and out while it fades: four seconds in, six seconds out.</p>
+        <p>You can close your eyes. The sound keeps the pace, and three soft strikes tell you when it’s over.</p>
+        <div className="lengths">
+          {lengths.map((length) => (
+            <button key={length} type="button" className="length" onClick={() => sitDown(length)}>
+              <b>{length}</b> minutes
+            </button>
+          ))}
+        </div>
+      </Sheet>
+
+      <Sheet open={sheet === 'around'} title="Around you" onClose={() => setSheet(null)}>
+        <ul className="places">
+          {places.map(({ id, name, about }) => (
+            <li key={id}>
+              <button
+                type="button"
+                aria-pressed={around === id}
+                onClick={() => {
+                  setAround(id)
+                  remember('singing-bowl-around', id)
+                }}
+              >
+                <span>
+                  <b>{name}</b>
+                  {about}
+                </span>
+                {around === id && <Icon name="check" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
+
+      <Sheet open={sheet === 'about'} title="About the bowls" onClose={() => setSheet(null)}>
+        <h3>Strike</h3>
+        <p>Tap the bowl. Near the rim it wakes the high notes too. In the middle it stays low.</p>
+        <h3>Sing</h3>
+        <p>Hold the stick against the rim and go round slowly. The bowl grows louder the longer you circle.</p>
+        <h3>The sand</h3>
+        <p>Where the plate shakes, the sand is thrown off. Where it stays still, the sand gathers. Each bowl shakes in its own way, so each one draws its own pattern, and the pattern changes as the high notes fade.</p>
+        <p>Ernst Chladni showed this to audiences in the 1780s, with a brass plate and a violin bow.</p>
+        <h3 className="keys-title">Keys</h3>
+        <p className="keys">1 to 7 strike the bowls. The space bar strikes the same one again.</p>
+      </Sheet>
     </div>
   )
 }

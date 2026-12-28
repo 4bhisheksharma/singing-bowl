@@ -1,32 +1,30 @@
-# React + TypeScript + Vite
+<p align="center"><img src="public/favicon.svg" width="88" height="88" alt=""></p>
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+<h1 align="center">Singing Bowl</h1>
 
-Currently, two official plugins are available:
+<p align="center">A few quiet minutes with a bowl<br><a href="https://singingbowl.usethisweb.com">singingbowl.usethisweb.com</a></p>
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+![A brass bowl on dark wood with sand in a pattern, and the words “Breathe out”](docs/wide.jpg)
 
-## React Compiler
+A bowl, some sand and a few quiet minutes. Strike it once and listen to it fade, or circle the rim until it sings. The sand settles wherever the metal stays still, so every sound leaves its own drawing.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## What you can do
 
-## Expanding the Oxlint configuration
+- Play seven bowls by tapping or by circling the rim
+- Breathe along for 2, 5, 10 or 20 minutes
+- Put a stream, rain, the night, the sea or a low hum around you, or nothing at all
+- Let it play by itself while you do something else
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+<p align="center"><img src="docs/phone-1.jpg" width="260" alt="Seven bowls to choose from, with marigolds and lamps around them"></p>
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
+It works on phones, tablets and computers. All the sound is made in the browser, and the speaker button turns it off.
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Credits
+
+- Set in Marcellus, under the SIL Open Font License, served by way of [Fontsource](https://fontsource.org).
+
+## Licence
+
+© 2026 Abhishek Sharma. All rights reserved. See [LICENSE](LICENSE). The work of others is listed in [licences.txt](public/licences.txt).
+
+Part of [Use This Web](https://usethisweb.com), a collection of small sites.

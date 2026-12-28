@@ -1,9 +1,9 @@
 {
   "name": "singing-bowl",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
-  "description": "Strike a bowl, or run the stick around its rim, and watch sand settle into the shape of the sound.",
+  "description": "Strike it or circle the rim, watch the sand gather into patterns, and breathe along with the light.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -23,5 +23,7 @@
     "oxlint": "^1.98.0",
     "typescript": "~7.1.2",
     "vite": "^8.4.5"
-  }
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "homepage": "https://singingbowl.usethisweb.com"
 }

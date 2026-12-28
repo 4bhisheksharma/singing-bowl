@@ -1,4 +1,4 @@
-import { between, lerp, seeded } from './kit/maths.ts'
+import { between, clamp, lerp, seeded } from './kit/maths.ts'
 
 /** Everything is measured against the outer edge of the rim, which is 1. */
 export const PLATE = 0.835
@@ -48,35 +48,92 @@ export function paintBowl(ctx: CanvasRenderingContext2D, cx: number, cy: number,
   ctx.arc(cx, cy + R * 0.09, R * 1.42, 0, 7)
   ctx.fill()
 
-  // A silk ring cushion, plump in the middle and stitched into panels.
-  const silk = ctx.createRadialGradient(cx - R * 0.2, cy - R * 0.25, R * 0.8, cx, cy, R * CUSHION)
-  silk.addColorStop(0, '#7c1620')
-  silk.addColorStop(0.62, '#d0432f')
-  silk.addColorStop(1, '#8a1b22')
-  circle(CUSHION, silk)
-  const panels = 24
+  // A ring of stuffed silk, sewn into panels: each one swells in the middle and tucks in at its seams.
+  const panels = 20
+  const slices = panels * 18
+  for (let i = 0; i < slices; i++) {
+    const a = (i / slices) * Math.PI * 2
+    const across = ((i + 0.5) % 18) / 18
+    const plump = Math.sin(across * Math.PI) ** 0.55
+    // The light comes from the top left.
+    const lit = 0.5 + 0.5 * Math.cos(a + 2.36)
+    const fold = Math.cos(across * Math.PI) * Math.sin(a + 2.36) * 0.16
+    ctx.fillStyle = mix([86, 10, 24], [222, 62, 50], clamp(plump * (0.5 + lit * 0.42) + fold))
+    ctx.beginPath()
+    ctx.moveTo(cx, cy)
+    ctx.arc(cx, cy, R * (CUSHION - 0.006 + 0.012 * plump), a, a + (Math.PI * 2) / slices + 0.008)
+    ctx.fill()
+  }
+  const round = ctx.createRadialGradient(cx - R * 0.025, cy - R * 0.03, R * 0.98, cx, cy, R * (CUSHION + 0.008))
+  round.addColorStop(0, 'rgb(46 2 12 / 0.75)')
+  round.addColorStop(0.42, 'rgb(255 150 110 / 0.13)')
+  round.addColorStop(0.6, 'rgb(255 190 150 / 0.2)')
+  round.addColorStop(0.78, 'rgb(120 10 24 / 0)')
+  round.addColorStop(1, 'rgb(40 2 10 / 0.62)')
+  circle(CUSHION + 0.008, round)
+  ctx.lineCap = 'round'
   for (let i = 0; i < panels; i++) {
-    const a = (i / panels) * Math.PI * 2
-    ctx.strokeStyle = 'rgb(60 6 14 / 0.5)'
-    ctx.lineWidth = R * 0.008
-    ctx.beginPath()
-    ctx.moveTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R)
-    ctx.lineTo(cx + Math.cos(a) * R * CUSHION, cy + Math.sin(a) * R * CUSHION)
-    ctx.stroke()
-    const b = a + Math.PI / panels
+    const middle = ((i + 0.5) / panels) * Math.PI * 2
     ctx.save()
-    ctx.translate(cx + Math.cos(b) * R * 1.09, cy + Math.sin(b) * R * 1.09)
-    ctx.rotate(b)
-    ctx.fillStyle = '#f0b750'
+    ctx.translate(cx, cy)
+    ctx.rotate(middle)
+    ctx.translate(R * 1.094, 0)
+    // Three petals in gold thread, and a knot under them.
+    for (const [turn, long] of [[-0.95, 0.04], [0.95, 0.04], [0, 0.054]]) {
+      ctx.save()
+      ctx.translate(-R * 0.03, 0)
+      ctx.rotate(turn)
+      ctx.beginPath()
+      ctx.moveTo(0, 0)
+      ctx.bezierCurveTo(R * long * 0.35, -R * long * 0.42, R * long * 0.75, -R * long * 0.34, R * long, 0)
+      ctx.bezierCurveTo(R * long * 0.75, R * long * 0.34, R * long * 0.35, R * long * 0.42, 0, 0)
+      ctx.fillStyle = 'rgb(120 14 26 / 0.55)'
+      ctx.fill()
+      ctx.strokeStyle = 'rgb(236 176 84 / 0.92)'
+      ctx.lineWidth = R * 0.0052
+      ctx.stroke()
+      ctx.restore()
+    }
+    ctx.fillStyle = '#f2c46c'
     ctx.beginPath()
-    ctx.moveTo(-R * 0.036, 0)
-    ctx.quadraticCurveTo(0, -R * 0.012, 0, -R * 0.05)
-    ctx.quadraticCurveTo(0, -R * 0.012, R * 0.036, 0)
-    ctx.quadraticCurveTo(0, R * 0.012, 0, R * 0.05)
-    ctx.quadraticCurveTo(0, R * 0.012, -R * 0.036, 0)
+    ctx.arc(-R * 0.034, 0, R * 0.007, 0, 7)
     ctx.fill()
     ctx.restore()
+    // The seam.
+    const seam = (i / panels) * Math.PI * 2
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(seam)
+    ctx.strokeStyle = 'rgb(48 2 12 / 0.72)'
+    ctx.lineWidth = R * 0.006
+    ctx.beginPath()
+    ctx.moveTo(R, 0)
+    ctx.quadraticCurveTo(R * 1.09, R * 0.004, R * CUSHION, 0)
+    ctx.stroke()
+    ctx.restore()
   }
+  // A twisted gold cord round the outside.
+  ctx.strokeStyle = '#7d4a16'
+  ctx.lineWidth = R * 0.017
+  ctx.beginPath()
+  ctx.arc(cx, cy, R * (CUSHION + 0.004), 0, 7)
+  ctx.stroke()
+  const twists = 380
+  for (let i = 0; i < twists; i++) {
+    const a = (i / twists) * Math.PI * 2
+    const lit = 0.5 + 0.5 * Math.cos(a + 2.36)
+    ctx.save()
+    ctx.translate(cx + Math.cos(a) * R * (CUSHION + 0.004), cy + Math.sin(a) * R * (CUSHION + 0.004))
+    ctx.rotate(a + 0.7)
+    ctx.strokeStyle = mix([158, 98, 30], [255, 218, 130], lit)
+    ctx.lineWidth = R * 0.0085
+    ctx.beginPath()
+    ctx.moveTo(-R * 0.007, 0)
+    ctx.lineTo(R * 0.007, 0)
+    ctx.stroke()
+    ctx.restore()
+  }
+  ctx.lineCap = 'butt'
   const under = ctx.createRadialGradient(cx, cy, R * 0.98, cx, cy, R * 1.09)
   under.addColorStop(0, 'rgb(40 4 8 / 0.75)')
   under.addColorStop(1, 'rgb(40 4 8 / 0)')
@@ -92,15 +149,37 @@ export function paintBowl(ctx: CanvasRenderingContext2D, cx: number, cy: number,
     ctx.arc(cx, cy, R, a, a + (Math.PI * 2) / wedges + 0.012)
     ctx.fill()
   }
-  // Marks left by the hammer.
-  for (let i = 0; i < 420; i++) {
+  // Marks left by the hammer: little hollows, dark on the side the light comes from and bright on the other.
+  for (let i = 0; i < 900; i++) {
     const a = random() * Math.PI * 2
-    const r = between(random, 0.885, 0.985) * R
-    const s = between(random, 0.008, 0.02) * R
-    ctx.fillStyle = random() > 0.5 ? `rgb(255 240 196 / ${between(random, 0.05, 0.2)})` : `rgb(70 36 4 / ${between(random, 0.05, 0.18)})`
+    const r = between(random, 0.892, 0.982) * R
+    const s = between(random, 0.006, 0.014) * R
+    const deep = between(random, 0.05, 0.17)
+    for (const [side, colour] of [[-1, '58 28 4'], [1, '255 240 196']] as const) {
+      ctx.fillStyle = `rgb(${colour} / ${deep})`
+      ctx.beginPath()
+      ctx.ellipse(cx + Math.cos(a) * r + side * s * 0.34, cy + Math.sin(a) * r + side * s * 0.34, s, s * 0.78, a, 0, 7)
+      ctx.fill()
+    }
+  }
+  // Lotus petals cut into the metal: a dark line, and the bright edge the tool leaves beside it.
+  const petals = 44
+  for (const [shift, colour] of [[0.0032, 'rgb(255 242 200 / 0.6)'], [0, 'rgb(74 38 6 / 0.72)']] as const) {
+    ctx.strokeStyle = colour
+    ctx.lineWidth = Math.max(0.7, R * 0.0042)
     ctx.beginPath()
-    ctx.ellipse(cx + Math.cos(a) * r, cy + Math.sin(a) * r, s, s * 0.7, a, 0, 7)
-    ctx.fill()
+    for (let i = 0; i < petals; i++) {
+      const wide = Math.PI / petals
+      const a = (i / petals) * Math.PI * 2
+      const at = (turn: number, r: number) => [cx + (Math.cos(a + turn * wide) * r + shift) * R, cy + (Math.sin(a + turn * wide) * r + shift) * R] as const
+      for (const [size, low] of [[1, 0.908], [0.52, 0.914]]) {
+        const high = low + 0.052 * size + 0.002
+        ctx.moveTo(...at(-size, low))
+        ctx.bezierCurveTo(...at(-size, lerp(low, high, 0.62)), ...at(-size * 0.34, lerp(low, high, 0.8)), ...at(0, high))
+        ctx.bezierCurveTo(...at(size * 0.34, lerp(low, high, 0.8)), ...at(size, lerp(low, high, 0.62)), ...at(size, low))
+      }
+    }
+    ctx.stroke()
   }
   const line = (r: number, width: number, colour: string) => {
     ctx.strokeStyle = colour
@@ -131,6 +210,15 @@ export function paintBowl(ctx: CanvasRenderingContext2D, cx: number, cy: number,
   circle(PLATE + 0.004, shade)
 }
 
+/** A rounded bar. Older phones have no roundRect. */
+function bar(ctx: CanvasRenderingContext2D, x: number, y: number, long: number, wide: number) {
+  const r = wide / 2
+  ctx.beginPath()
+  ctx.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5)
+  ctx.arc(x + long - r, y + r, r, -Math.PI / 2, Math.PI / 2)
+  ctx.closePath()
+}
+
 /** The wooden stick. `lift` is 0 when it touches the bowl and 1 when it hovers. */
 export function paintStick(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, R: number, lift: number) {
   const long = R * 0.92
@@ -142,8 +230,7 @@ export function paintStick(ctx: CanvasRenderingContext2D, x: number, y: number, 
   }
   body(wide * (0.3 + lift * 1.1), wide * (0.5 + lift * 1.6))
   ctx.fillStyle = `rgb(18 2 6 / ${0.42 - lift * 0.14})`
-  ctx.beginPath()
-  ctx.roundRect(-wide * 0.5, -wide * 0.6, long, wide * 1.2, wide * 0.6)
+  bar(ctx, -wide * 0.5, -wide * 0.6, long, wide * 1.2)
   ctx.fill()
   ctx.restore()
 
@@ -153,16 +240,14 @@ export function paintStick(ctx: CanvasRenderingContext2D, x: number, y: number, 
   wood.addColorStop(0.35, '#a8683a')
   wood.addColorStop(1, '#5a2f18')
   ctx.fillStyle = wood
-  ctx.beginPath()
-  ctx.roundRect(long * 0.25, -wide * 0.42, long * 0.72, wide * 0.84, wide * 0.42)
+  bar(ctx, long * 0.25, -wide * 0.42, long * 0.72, wide * 0.84)
   ctx.fill()
   const suede = ctx.createLinearGradient(0, -wide * 0.6, 0, wide * 0.6)
   suede.addColorStop(0, '#f2dcc0')
   suede.addColorStop(0.5, '#d0a984')
   suede.addColorStop(1, '#8d6545')
   ctx.fillStyle = suede
-  ctx.beginPath()
-  ctx.roundRect(-wide * 0.5, -wide * 0.6, long * 0.36, wide * 1.2, wide * 0.6)
+  bar(ctx, -wide * 0.5, -wide * 0.6, long * 0.36, wide * 1.2)
   ctx.fill()
   ctx.fillStyle = '#b3282d'
   ctx.fillRect(long * 0.36 - wide * 0.62, -wide * 0.62, wide * 0.3, wide * 1.24)
