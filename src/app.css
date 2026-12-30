@@ -317,16 +317,6 @@ main {
   font-weight: 400;
 }
 
-.sheet h3 {
-  margin-top: 1.25rem;
-  font-size: 1.1875rem;
-  font-weight: 400;
-}
-
-.sheet h3 + p {
-  margin-top: 0.25rem;
-}
-
 .lengths {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -387,14 +377,6 @@ main {
   }
 }
 
-/* Nobody needs to read about keys on a phone. */
-@media (hover: none) {
-  .keys-title,
-  .keys {
-    display: none;
-  }
-}
-
 /* Bowl on the left, controls on the right. */
 @media (max-height: 34rem) and (min-aspect-ratio: 5/4) {
   main {
@@ -432,4 +414,9 @@ main {
   .bar-name {
     font-size: 1.125rem;
   }
+}
+
+/* This typeface has one weight, so the names of the steps are larger instead. */
+.steps dt {
+  font-size: 1.1875rem;
 }

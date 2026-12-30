@@ -4,6 +4,7 @@ import { PLATE } from './art.ts'
 import { bowls } from './bowls.ts'
 import { Breathing, IN, OUT, type Phase } from './Breathing.tsx'
 import { Bar } from './kit/Bar.tsx'
+import { Help } from './kit/Help.tsx'
 import { Icon } from './kit/Icon.tsx'
 import { between, clamp } from './kit/maths.ts'
 import { recall, remember } from './kit/memory.ts'
@@ -137,7 +138,7 @@ export default function App() {
         <button type="button" className="tool" aria-label={`Around you: ${place.name}`} title="What you hear around you" onClick={() => setSheet('around')}>
           <Icon name="waves" />
         </button>
-        <button type="button" className="tool" aria-label="About the bowls" title="About the bowls" onClick={() => setSheet('about')}>
+        <button type="button" className="tool" aria-label="Help" title="Help" onClick={() => setSheet('about')}>
           <Icon name="help" />
         </button>
       </Bar>
@@ -223,17 +224,23 @@ export default function App() {
         </ul>
       </Sheet>
 
-      <Sheet open={sheet === 'about'} title="About the bowls" onClose={() => setSheet(null)}>
-        <h3>Strike</h3>
-        <p>Tap the bowl. Near the rim it wakes the high notes too. In the middle it stays low.</p>
-        <h3>Sing</h3>
-        <p>Hold the stick against the rim and go round slowly. The bowl grows louder the longer you circle.</p>
-        <h3>The sand</h3>
-        <p>Where the plate shakes, the sand is thrown off. Where it stays still, the sand gathers. Each bowl shakes in its own way, so each one draws its own pattern, and the pattern changes as the high notes fade.</p>
-        <p>Ernst Chladni showed this to audiences in the 1780s, with a brass plate and a violin bow.</p>
-        <h3 className="keys-title">Keys</h3>
-        <p className="keys">1 to 7 strike the bowls. The space bar strikes the same one again.</p>
-      </Sheet>
+      <Help
+        open={sheet === 'about'}
+        title="How to play"
+        onClose={() => setSheet(null)}
+        steps={[
+          ['Strike', 'Tap the bowl. The rim sounds bright and the middle sounds low.'],
+          ['Sing', 'Hold the stick against the rim and go round slowly.'],
+          ['Watch the sand', 'Each bowl draws its own pattern as it rings.'],
+        ]}
+        keys="1 to 7 strike the bowls. The space bar strikes the same one again."
+        more={
+          <>
+            <p>Where the plate shakes, the sand is thrown off. Where it stays still, the sand gathers.</p>
+            <p>Ernst Chladni showed this to audiences in the 1780s, with a brass plate and a violin bow.</p>
+          </>
+        }
+      />
     </div>
   )
 }
