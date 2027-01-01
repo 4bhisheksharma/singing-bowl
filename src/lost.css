@@ -1,0 +1,44 @@
+/* The page for addresses that lead nowhere. */
+.lost-zero > svg {
+  transform-origin: 50% 50%;
+}
+
+.hum {
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 2;
+  opacity: 0;
+  transform-origin: 100px 100px;
+}
+
+.sand {
+  opacity: 0;
+  transform: scale(0.6) rotate(-20deg);
+  transform-origin: 100px 100px;
+  transition:
+    opacity 1.2s,
+    transform 1.6s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.lost[data-on] .sand {
+  opacity: 0.9;
+  transform: none;
+}
+
+.lost[data-on] .hum {
+  animation: hum 3s infinite ease-out;
+}
+
+.lost[data-on] .hum.two {
+  animation-delay: 1.5s;
+}
+
+@keyframes hum {
+  from {
+    opacity: 0.8;
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.4);
+  }
+}

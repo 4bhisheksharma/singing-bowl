@@ -7,6 +7,6 @@ import { Support } from './kit/Support.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Support siteName="Singing Bowl" />
+    <Support siteName="Singing Bowl" line="If the bowls helped you slow down, a plate of momo is best eaten slowly too." />
   </StrictMode>,
 )
